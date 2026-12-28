@@ -235,7 +235,9 @@ device. **Back to top** returns to Station. Support is below LoTW confirmations.
 **Dashboard** can zoom to the station you're working. The waterfall highlights your Tx
 while sending and the other station while listening. Choose its colors in the menu above
 it: dark and light themes, one color on black (Night), two colors (Mono), or WSJT-X's
-palettes. Each device remembers its own choice. The clock check shows the latest
+palettes. **Gain** makes signals brighter or dimmer there without
+changing reception, and **Times** hides or shows the time of each period. Each device
+remembers its own choices. The clock check shows the latest
 period's median time offset (DT), orange beyond ±0.5 s and red beyond ±1 s.
 
 **PSK Reporter** shows who heard you in the past 15 minutes, the farthest receiver,

@@ -1061,7 +1061,7 @@ function drawPeriod() {
 
 // ---------------------------------------------------------------- waterfall
 
-const WF = { seq: 0, cols: 600, rowsMax: 240, maxHz: 3000, img: null, raw: null, colors: wfColors(pref("wfTheme", "classic")), meta: [], spec: null, preview: null, hover: null, tap: pref("wfTap", "rx") };
+const WF = { seq: 0, cols: 600, rowsMax: 240, maxHz: 3000, img: null, raw: null, colors: wfColors(pref("wfTheme", "classic"), pref("wfGain", 0)), times: pref("wfTimes", true) !== false, meta: [], spec: null, preview: null, hover: null, tap: pref("wfTap", "rx") };
 function wfReset(cols, rowsMax) {
   WF.cols = cols; WF.rowsMax = rowsMax; WF.seq = 0; WF.meta = [];
   WF.img = document.createElement("canvas");
@@ -1085,12 +1085,22 @@ function paintWF(n) {
   const saved = pref("wfTheme", "classic");
   $("wfTheme").value = WF_THEMES.some((t) => t.id === saved) ? saved : "classic";
 }
-$("wfTheme").addEventListener("change", () => {
-  setPref("wfTheme", $("wfTheme").value);
-  WF.colors = wfColors($("wfTheme").value);
+/** Uses the theme and gain now shown in the controls, also for the lines already on screen. */
+function recolorWF() {
+  const gain = +$("wfGain").value, text = (gain > 0 ? "+" : "") + gain;
+  $("wfGain").title = `Gain ${text}: how bright signals are on the waterfall. Double-click for 0. Reception doesn't change.`;
+  $("wfGain").setAttribute("aria-valuetext", text);
+  WF.colors = wfColors($("wfTheme").value, gain);
   if (WF.img) paintWF(WF.rowsMax);
   drawWF();
-});
+}
+function setWFGain(gain) { $("wfGain").value = gain; setPref("wfGain", +$("wfGain").value); recolorWF(); }
+function renderWFTimes() { $("wfTimes").classList.toggle("on", WF.times); $("wfTimes").setAttribute("aria-pressed", String(WF.times)); }
+$("wfTheme").addEventListener("change", () => { setPref("wfTheme", $("wfTheme").value); recolorWF(); });
+$("wfGain").addEventListener("input", () => setWFGain($("wfGain").value));
+$("wfGain").addEventListener("dblclick", () => setWFGain(0));
+$("wfTimes").addEventListener("click", () => { WF.times = !WF.times; setPref("wfTimes", WF.times); renderWFTimes(); drawWF(); });
+$("wfGain").value = Number(pref("wfGain", 0)) || 0;
 function b64(s) { const bin = atob(s); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
 
 function waterfallVisible() {
@@ -1129,7 +1139,7 @@ function renderWFHeader() {
   const a = S.audio, lv = $("wfLevel");
   const txing = S.transmitting || S.tuning;
   // The device too where there's room (as on the Mac), and the level to aim for.
-  const wide = window.innerWidth > 760;
+  const wide = window.innerWidth > 1240;
   lv.textContent = !a.ok || txing ? "" : (wide && a.name ? `${a.name} · ` : "") + `${Math.round(a.level)} dBFS`;
   lv.title = a.name ? `${a.name}: aim for −40 to −20 dBFS` : "Aim for −40 to −20 dBFS";
   lv.className = "wf-level" + (txing ? "" : a.level > -10 ? " hot" : a.level < -60 ? " low" : "");
@@ -1209,7 +1219,7 @@ function drawWF(onlyIfStateChanged = false) {
     const yy = y0 + (i + 1) * rowH;
     g.strokeStyle = col.outline || col.rx; g.lineWidth = 1; g.globalAlpha = 0.9;
     g.beginPath(); g.moveTo(0, yy); g.lineTo(W, yy); g.stroke(); g.globalAlpha = 1;
-    if (yy - 12 > y0) {
+    if (WF.times && yy - 12 > y0) {
       const st = Math.round(a * p) % 86400;
       const label = `${String(Math.floor(st / 3600)).padStart(2, "0")}:${String(Math.floor(st / 60) % 60).padStart(2, "0")}:${String(st % 60).padStart(2, "0")}  ${WF.meta[i].band || ""}`;
       g.fillStyle = "rgba(0,0,0,.55)";
@@ -6665,6 +6675,8 @@ if ("IntersectionObserver" in window) {
 }
 buildNav();
 setPage(page);
+renderWFTimes();
+recolorWF();
 refreshState().then(() => loadWaterfall());
 let pollTick = 0;
 setInterval(() => {

@@ -1,7 +1,7 @@
 # QSO Studio
 
 > **This is a modified version** of [jbohack/qso-studio](https://github.com/jbohack/qso-studio), kept by
-> zyphost since 2026-12-28. It adds color themes for the waterfall. The original has the releases,
+> zyphost since 2026-12-28. It adds color themes, a gain slider and a time tag switch to the waterfall. The original has the releases,
 > documentation and support; please don't report this version's problems there.
 
 **FT8 and FT4 operating, mapping and logging for Windows, macOS and Linux.**

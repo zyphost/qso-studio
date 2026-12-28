@@ -57,8 +57,30 @@ test("lines and text can be seen in every theme", () => {
   }
 });
 
+test("gain brightens or dims signals and leaves the noise alone", () => {
+  for (const t of WF_THEMES) {
+    const plain = wfColors(t.id), more = wfColors(t.id, 10), less = wfColors(t.id, -10);
+    assert.deepEqual(wfColors(t.id, 0), plain, t.name);
+    for (const c of [more, less]) {
+      assert.equal(c.ramp.length, 256);
+      assert.deepEqual(c.ramp[NOISE], plain.ramp[NOISE], t.name);
+      for (const key of Object.keys(plain).filter((k) => k !== "ramp")) assert.equal(c[key], plain[key], `${t.name}: ${key}`);
+    }
+    // A weak signal gets the color of a strong one, and a strong one that of a weak one.
+    assert.deepEqual(more.ramp[120], plain.ramp[255], t.name);
+    assert.deepEqual(less.ramp[255], plain.ramp[118], t.name);
+  }
+});
+
+test("a gain that isn't a number from -10 to 10 is brought back", () => {
+  const same = (a, b) => assert.deepEqual(wfColors("classic", a).ramp, wfColors("classic", b).ramp);
+  same(99, 10); same(-99, -10); same("x", 0); same(null, 0); same(NaN, 0);
+});
+
 test("the page loads the themes before the app", () => {
   const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
   assert.ok(html.indexOf("/themes.js") > 0 && html.indexOf("/themes.js") < html.indexOf("/app.js"));
   assert.match(html, /<select[^>]*id="wfTheme"/);
+  assert.match(html, /<input[^>]*id="wfGain"[^>]*min="-10" max="10"/);
+  assert.match(html, /<button[^>]*id="wfTimes"/);
 });
