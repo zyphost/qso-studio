@@ -211,6 +211,7 @@ It stops its own test process when finished. It does not exercise physical audio
   See the [interface guide](ui-design.md) for shared controls, labels and layout checks.
 - **Waterfall themes:** `Resources/web/themes.js`. After changing one, run
   `node --test Tests/web/themes.test.js`: it checks that signals, lines and text can be seen.
+- **Working panel:** `node --test Tests/web/contact.test.js` checks which events it lists.
 - **Releases** run through `.github/workflows/build.yml` on version tags. The workflow tests
   and packages Windows (ZIP and installer), macOS and Linux (x86-64 and ARM64), then publishes
   a GitHub Release. To release, set `version` in Cargo.toml, commit, then

@@ -1590,6 +1590,9 @@ impl Inner {
 
     /// The state, province or region a station is in, from its grid. None until looked up.
     pub fn region(&self, call: &str, urgent: bool) -> Option<String> {
+        if let Some(state) = qso_data::country::state_suffix(&Calls::clean(call)) {
+            return Some(state.into());
+        }
         if simulate() {
             return None;
         }

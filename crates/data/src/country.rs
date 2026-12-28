@@ -43,6 +43,33 @@ const TOO_BIG: [&str; 60] = [
     "Turkmenistan", "Uzbekistan", "Papua New Guinea", "New Zealand", "Finland", "Vietnam",
 ];
 
+/// The states ARRL's activations name after the call area: W1AW/4SC. Alaska and Hawaii are
+/// countries of their own and sign W1AW/KL7 and W1AW/KH6.
+const STATES: [(&str, &str); 48] = [
+    ("AL", "Alabama"), ("AZ", "Arizona"), ("AR", "Arkansas"), ("CA", "California"),
+    ("CO", "Colorado"), ("CT", "Connecticut"), ("DE", "Delaware"), ("FL", "Florida"),
+    ("GA", "Georgia"), ("ID", "Idaho"), ("IL", "Illinois"), ("IN", "Indiana"),
+    ("IA", "Iowa"), ("KS", "Kansas"), ("KY", "Kentucky"), ("LA", "Louisiana"),
+    ("ME", "Maine"), ("MD", "Maryland"), ("MA", "Massachusetts"), ("MI", "Michigan"),
+    ("MN", "Minnesota"), ("MS", "Mississippi"), ("MO", "Missouri"), ("MT", "Montana"),
+    ("NE", "Nebraska"), ("NV", "Nevada"), ("NH", "New Hampshire"), ("NJ", "New Jersey"),
+    ("NM", "New Mexico"), ("NY", "New York"), ("NC", "North Carolina"), ("ND", "North Dakota"),
+    ("OH", "Ohio"), ("OK", "Oklahoma"), ("OR", "Oregon"), ("PA", "Pennsylvania"),
+    ("RI", "Rhode Island"), ("SC", "South Carolina"), ("SD", "South Dakota"), ("TN", "Tennessee"),
+    ("TX", "Texas"), ("UT", "Utah"), ("VT", "Vermont"), ("VA", "Virginia"),
+    ("WA", "Washington"), ("WV", "West Virginia"), ("WI", "Wisconsin"), ("WY", "Wyoming"),
+];
+
+/// The state in a US call such as W1AW/2NJ: a digit and the state's letters after the slash.
+pub fn state_suffix(call: &str) -> Option<&'static str> {
+    let (home, suffix) = call.split_once('/')?;
+    if !home.starts_with(['A', 'K', 'N', 'W']) || home.starts_with('A') && !matches!(home.as_bytes().get(1), Some(b'A'..=b'L')) {
+        return None;
+    }
+    let state = suffix.strip_prefix(|c: char| c.is_ascii_digit())?;
+    STATES.iter().find(|(code, _)| *code == state).map(|&(_, name)| name)
+}
+
 /// Suffixes that say how, not where: K1ABC/P, K1ABC/QRP…
 const IGNORED: [&str; 7] = ["P", "M", "QRP", "R", "A", "LH", "B"];
 
@@ -282,6 +309,10 @@ impl CountryFile {
         if let Some(e) = self.exact.get(call) {
             return Some(e.clone());
         }
+        // W1AW/4SC is in South Carolina, not in Sri Lanka (4S).
+        if state_suffix(call).is_some() {
+            return self.prefixes.get("K").cloned();
+        }
         let parts: Vec<&str> = call.split('/').filter(|p| !p.is_empty()).collect();
         if parts.contains(&"MM") || parts.contains(&"AM") {
             return None; // maritime / aeronautical
@@ -424,6 +455,31 @@ mod tests {
         assert!(f.approximate_location("K1ABC").is_none()); // too big
         let m = f.approximate_location("3A2ABC").unwrap(); // Monaco
         assert!((m.lat - 43.73).abs() < 1e-9 && (m.lon - 7.40).abs() < 1e-9);
+    }
+
+    #[test]
+    fn state_activations() {
+        let f = repo_cty();
+        let calls = "4AL 7AZ 5AR 6 0CO 1CT 3DE 4FL 4GA 7ID 9IL 9IN 0IA 0KS 4KY 5LA 1ME 3MD 1MA 8MI 0MN 5MS 0MO 7MT 0NE \
+                     7NV 1NH 2NJ 5NM 2NY 4NC 0ND 8OH 5OK 7OR 3PA 1PA 1RI 4SC 0SD 4TN 5TX 7UT 1VT 4VA 7WA 8WV 9WI 7WY";
+        for suffix in calls.split_whitespace() {
+            assert_eq!(name(&f, &format!("W1AW/{suffix}")).as_deref(), Some("United States"), "{suffix}");
+        }
+        assert_eq!(name(&f, "<W1AW/7NV>").as_deref(), Some("United States"));
+        assert_eq!(name(&f, "W1AW/KL7").as_deref(), Some("Alaska"));
+        assert_eq!(name(&f, "W1AW/KH6").as_deref(), Some("Hawaii"));
+        assert_eq!(name(&f, "W1AW/KP4").as_deref(), Some("Puerto Rico"));
+        // Not a state, or not a US station: the suffix is a country's prefix, as before.
+        assert_eq!(name(&f, "K1ABC/4S7").as_deref(), Some("Sri Lanka"));
+        assert_eq!(name(&f, "K1ABC/7X").as_deref(), Some("Algeria"));
+        assert_eq!(name(&f, "G4ABC/4SC").as_deref(), Some("Sri Lanka"));
+        assert_eq!(name(&f, "4SC/W1AW").as_deref(), Some("Sri Lanka"));
+
+        assert_eq!(state_suffix("W1AW/2NJ"), Some("New Jersey"));
+        assert_eq!(state_suffix("W1AW/7WY"), Some("Wyoming"));
+        for call in ["W1AW", "W1AW/4", "W1AW/KL7", "W1AW/4ZZ", "G4ABC/4SC", "4SC/W1AW", "W1AW/4SC/P", "4SC", ""] {
+            assert_eq!(state_suffix(call), None, "{call}");
+        }
     }
 
     #[test]
