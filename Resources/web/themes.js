@@ -85,8 +85,16 @@ function contrast(a, b) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+const WF_NOISE = 54;   // the usual level of band noise
+
+/** The ramp with signals brighter (gain up to 10) or dimmer (down to -10). Noise keeps its color. */
+function wfGain(ramp, gain) {
+  const by = 10 ** (Math.max(-10, Math.min(10, Number(gain) || 0)) / 20);
+  return ramp.map((_, i) => ramp[Math.max(0, Math.min(255, Math.round(WF_NOISE + (i - WF_NOISE) * by)))]);
+}
+
 /** A theme's colors for the waterfall (256 levels) and for everything drawn on and around it. */
-function wfColors(id) {
+function wfColors(id, gain = 0) {
   const theme = WF_THEMES.find((t) => t.id === id) || WF_THEMES[0], stops = theme.stops;
   const ramp = [];
   for (let i = 0; i < 256; i++) {
@@ -98,13 +106,13 @@ function wfColors(id) {
     ramp.push(a[1].map((v, n) => Math.round(v + (b[1][n] - v) * f)));
   }
   if (theme.id === "classic")
-    return { ramp, ink: "#ffffff", scaleInk: "#ffffff", tx: "#ff3333", rx: "#33e64d", outline: null, scale: "#1f1f1f", spectrum: "rgb(5,15,107)", trace: "#4dff4d" };
-  const rgb = (c) => `rgb(${c.join(",")})`, noise = ramp[54];
+    return { ramp: wfGain(ramp, gain), ink: "#ffffff", scaleInk: "#ffffff", tx: "#ff3333", rx: "#33e64d", outline: null, scale: "#1f1f1f", spectrum: "rgb(5,15,107)", trace: "#4dff4d" };
+  const rgb = (c) => `rgb(${c.join(",")})`, noise = ramp[WF_NOISE];
   const on = (c) => contrast("#ffffff", c) >= contrast("#000000", c) ? "#ffffff" : "#000000", ink = on(noise);
   // Tx stays red and Rx green: lighter or darker as the background needs, else with an outline.
   const pick = (colors) => colors.find((c) => contrast(c, noise) >= 2.5);
   let tx = pick(["#ff3333", "#c40000"]), rx = pick(["#33e64d", "#007a22"]), outline = null;
   if (!tx || !rx) { tx = tx || "#ff3333"; rx = rx || "#33e64d"; outline = ink; }
   const spectrum = ramp[24], trace = [190, 220, 255].map((i) => ramp[i]).find((c) => contrast(c, spectrum) >= 3);
-  return { ramp, ink, scaleInk: on(ramp[0]), tx, rx, outline, scale: rgb(ramp[0]), spectrum: rgb(spectrum), trace: trace ? rgb(trace) : ink };
+  return { ramp: wfGain(ramp, gain), ink, scaleInk: on(ramp[0]), tx, rx, outline, scale: rgb(ramp[0]), spectrum: rgb(spectrum), trace: trace ? rgb(trace) : ink };
 }
