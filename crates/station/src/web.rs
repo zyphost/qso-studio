@@ -63,6 +63,7 @@ struct File {
 const BUILT_IN: &[(&str, &[u8])] = &[
     ("/index.html", include_bytes!("../../../Resources/web/index.html")),
     ("/app.js", include_bytes!("../../../Resources/web/app.js")),
+    ("/themes.js", include_bytes!("../../../Resources/web/themes.js")),
     ("/app.css", include_bytes!("../../../Resources/web/app.css")),
     ("/manifest.webmanifest", include_bytes!("../../../Resources/web/manifest.webmanifest")),
     ("/vendor/leaflet.js", include_bytes!("../../../Resources/web/vendor/leaflet.js")),
@@ -1285,6 +1286,6 @@ mod tests {
         assert!(!v.is_empty());
         let html = String::from_utf8_lossy(&f["/index.html"].data).to_string();
         assert!(!html.contains("{{v}}"));
-        assert!(f.contains_key("/app.js") && f.contains_key("/icon-180.png"));
+        assert!(f.contains_key("/app.js") && f.contains_key("/themes.js") && f.contains_key("/icon-180.png"));
     }
 }

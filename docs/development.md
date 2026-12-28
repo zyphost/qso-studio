@@ -209,6 +209,8 @@ It stops its own test process when finished. It does not exercise physical audio
   app). With `QSOSTUDIO_WEB_DIR=$PWD/Resources/web`, the app serves the files from there, so a
   page reload picks up edits. The data comes from `/api/<name>` (`crates/station/src/api.rs`).
   See the [interface guide](ui-design.md) for shared controls, labels and layout checks.
+- **Waterfall themes:** `Resources/web/themes.js`. After changing one, run
+  `node --test Tests/web/themes.test.js`: it checks that signals, lines and text can be seen.
 - **Releases** run through `.github/workflows/build.yml` on version tags. The workflow tests
   and packages Windows (ZIP and installer), macOS and Linux (x86-64 and ARM64), then publishes
   a GitHub Release. To release, set `version` in Cargo.toml, commit, then

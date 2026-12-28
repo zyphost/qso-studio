@@ -269,7 +269,10 @@ fieldset:disabled :is(.btn, .seg button, .stepper button, .select, .search, inpu
 
 .wf-wrap { position: relative; }
 #wfCanvas { display: block; width: 100%; height: 280px; touch-action: pan-y; background: #00001a; }
-.wf-level { font-variant-numeric: tabular-nums; }
+.wf-level { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p-wf .panel-trail { min-width: 0; }
+#wfTheme { flex: 0 1 auto; min-width: 0; max-width: 150px; min-height: var(--compact); font-size: var(--compact-font); text-overflow: ellipsis; }
+@media (max-width: 480px) { #wfTheme { max-width: 96px; } }
 .wf-level.hot { color: var(--danger); } .wf-level.low { color: var(--warn); }
 .wf-msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; }
 .wf-msg > div { background: color-mix(in srgb, var(--card) 88%, transparent); border-radius: 12px; padding: 12px 16px; max-width: 320px; }
