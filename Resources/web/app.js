@@ -1061,29 +1061,36 @@ function drawPeriod() {
 
 // ---------------------------------------------------------------- waterfall
 
-const PALETTE = (() => {
-  const stops = [[0, [0, 0, 0.1]], [0.22, [0.02, 0.1, 0.62]], [0.42, [0.1, 0.3, 1]], [0.58, [0.85, 0.88, 0.2]], [0.78, [1, 0.7, 0]], [1, [1, 0.15, 0]]];
-  const out = [];
-  for (let i = 0; i < 256; i++) {
-    const t = i / 255;
-    let j = 0;
-    for (let k = 0; k < stops.length; k++) if (stops[k][0] <= t) j = k;
-    const a = stops[j], b = stops[Math.min(j + 1, stops.length - 1)];
-    const f = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0;
-    out.push(a[1].map((v, n) => Math.round((v + (b[1][n] - v) * f) * 255)));
-  }
-  return out;
-})();
-const WF = { seq: 0, cols: 600, rowsMax: 240, maxHz: 3000, img: null, meta: [], spec: null, preview: null, hover: null, tap: pref("wfTap", "rx") };
+const WF = { seq: 0, cols: 600, rowsMax: 240, maxHz: 3000, img: null, raw: null, colors: wfColors(pref("wfTheme", "classic")), meta: [], spec: null, preview: null, hover: null, tap: pref("wfTap", "rx") };
 function wfReset(cols, rowsMax) {
   WF.cols = cols; WF.rowsMax = rowsMax; WF.seq = 0; WF.meta = [];
   WF.img = document.createElement("canvas");
   WF.img.width = cols; WF.img.height = rowsMax;
-  const g = WF.img.getContext("2d");
-  const p = PALETTE[0];
-  g.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`;
-  g.fillRect(0, 0, cols, rowsMax);
+  WF.raw = new Uint8Array(cols * rowsMax);   // the levels, newest line first, to recolor for another theme
+  paintWF(rowsMax);
 }
+/** Colors the newest `n` lines. */
+function paintWF(n) {
+  const g = WF.img.getContext("2d"), lines = g.createImageData(WF.cols, n), out = lines.data, ramp = WF.colors.ramp;
+  for (let i = 0, o = 0; i < WF.cols * n; i++, o += 4) {
+    const p = ramp[WF.raw[i]];
+    out[o] = p[0]; out[o + 1] = p[1]; out[o + 2] = p[2]; out[o + 3] = 255;
+  }
+  g.putImageData(lines, 0, 0);
+}
+{
+  const groups = [...new Set(WF_THEMES.map((t) => t.group))];
+  $("wfTheme").append(...groups.map((label) => h("optgroup", { label },
+    WF_THEMES.filter((t) => t.group === label).map((t) => h("option", { value: t.id, text: t.name })))));
+  const saved = pref("wfTheme", "classic");
+  $("wfTheme").value = WF_THEMES.some((t) => t.id === saved) ? saved : "classic";
+}
+$("wfTheme").addEventListener("change", () => {
+  setPref("wfTheme", $("wfTheme").value);
+  WF.colors = wfColors($("wfTheme").value);
+  if (WF.img) paintWF(WF.rowsMax);
+  drawWF();
+});
 function b64(s) { const bin = atob(s); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
 
 function waterfallVisible() {
@@ -1106,17 +1113,10 @@ async function loadWaterfall(force = false) {
     const n = Math.min(rows.length, WF.rowsMax);
     const g = WF.img.getContext("2d");
     if (n < WF.rowsMax) g.drawImage(WF.img, 0, 0, WF.cols, WF.rowsMax - n, 0, n, WF.cols, WF.rowsMax - n);
-    const line = g.createImageData(WF.cols, 1);
+    WF.raw.copyWithin(WF.cols * n, 0, WF.cols * (WF.rowsMax - n));
     const recent = rows.slice(-n);
-    for (let i = 0; i < n; i++) {
-      const r = recent[n - 1 - i];                 // newest at the top
-      const px = b64(r.px);
-      for (let c = 0; c < WF.cols; c++) {
-        const p = PALETTE[px[c]], o = c * 4;
-        line.data[o] = p[0]; line.data[o + 1] = p[1]; line.data[o + 2] = p[2]; line.data[o + 3] = 255;
-      }
-      g.putImageData(line, 0, i);
-    }
+    for (let i = 0; i < n; i++) WF.raw.set(b64(recent[n - 1 - i].px).subarray(0, WF.cols), i * WF.cols);   // newest at the top
+    paintWF(n);
     for (const r of rows) WF.meta.unshift({ t: r.t, band: r.band });
     if (WF.meta.length > WF.rowsMax) WF.meta.length = WF.rowsMax;
   }
@@ -1152,7 +1152,7 @@ function drawWF(onlyIfStateChanged = false) {
   const W = c.clientWidth, H = c.clientHeight;
   if (!W || !H) return;
   if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-  const g = c.getContext("2d");
+  const g = c.getContext("2d"), col = WF.colors;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   WF.overlayKey = key;
   const stripH = 22, scaleH = 20;
@@ -1180,21 +1180,26 @@ function drawWF(onlyIfStateChanged = false) {
   tag(rxText, rx, "#33e64d", awaiting, tr);
 
   // Scale
-  g.fillStyle = "#1f1f1f"; g.fillRect(0, stripH, W, scaleH);
-  g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 1; g.fillStyle = "rgba(255,255,255,.85)";
+  g.fillStyle = col.scale; g.fillRect(0, stripH, W, scaleH);
+  g.strokeStyle = g.fillStyle = col.scaleInk; g.globalAlpha = 0.85; g.lineWidth = 1;
   g.font = "10px -apple-system, system-ui, sans-serif"; g.textAlign = "center";
   for (let hz = 0; hz <= 3000; hz += 100) {
     const major = hz % 500 === 0, xx = Math.round(x(hz)) + 0.5;
     g.beginPath(); g.moveTo(xx, y0); g.lineTo(xx, y0 - (major ? 7 : 4)); g.stroke();
     if (major && hz > 0 && hz < 3000) g.fillText(String(hz), xx, stripH + 7);
   }
-  g.textAlign = "left";
-  const bracket = (a, b, yy, color) => { g.strokeStyle = color; g.lineWidth = 2; g.beginPath(); g.moveTo(a, yy + 3); g.lineTo(a, yy); g.lineTo(b, yy); g.lineTo(b, yy + 3); g.stroke(); };
-  bracket(x(rx), x(rx + bw), y0 - 2, "#33e64d");
-  bracket(x(tx), x(tx + bw), y0 - 5, "#ff3333");
+  g.textAlign = "left"; g.globalAlpha = 1;
+  // Strokes the path, over an outline where the theme hides red or green.
+  const outlined = (color, width) => {
+    if (col.outline) { g.strokeStyle = col.outline; g.lineWidth = width + 2; g.stroke(); }
+    g.strokeStyle = color; g.lineWidth = width; g.stroke();
+  };
+  const bracket = (a, b, yy, color) => { g.beginPath(); g.moveTo(a, yy + 3); g.lineTo(a, yy); g.lineTo(b, yy); g.lineTo(b, yy + 3); outlined(color, 2); };
+  bracket(x(rx), x(rx + bw), y0 - 2, col.rx);
+  bracket(x(tx), x(tx + bw), y0 - 5, col.tx);
 
   // Waterfall and the period lines
-  g.fillStyle = "#00001a"; g.fillRect(0, y0, W, fallH);
+  g.fillStyle = `rgb(${col.ramp[0]})`; g.fillRect(0, y0, W, fallH);
   if (WF.img) { g.imageSmoothingEnabled = true; g.drawImage(WF.img, 0, 0, WF.cols, WF.rowsMax, 0, y0, W, fallH); }
   const rowH = fallH / WF.rowsMax, p = m.period;
   g.font = "500 10px -apple-system, system-ui, sans-serif"; g.textBaseline = "bottom";
@@ -1202,8 +1207,8 @@ function drawWF(onlyIfStateChanged = false) {
     const a = Math.floor(WF.meta[i].t / p), b = Math.floor(WF.meta[i + 1].t / p);
     if (a === b) continue;
     const yy = y0 + (i + 1) * rowH;
-    g.strokeStyle = "rgba(51,242,77,.9)"; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(0, yy); g.lineTo(W, yy); g.stroke();
+    g.strokeStyle = col.outline || col.rx; g.lineWidth = 1; g.globalAlpha = 0.9;
+    g.beginPath(); g.moveTo(0, yy); g.lineTo(W, yy); g.stroke(); g.globalAlpha = 1;
     if (yy - 12 > y0) {
       const st = Math.round(a * p) % 86400;
       const label = `${String(Math.floor(st / 3600)).padStart(2, "0")}:${String(Math.floor(st / 60) % 60).padStart(2, "0")}:${String(st % 60).padStart(2, "0")}  ${WF.meta[i].band || ""}`;
@@ -1216,14 +1221,14 @@ function drawWF(onlyIfStateChanged = false) {
 
   // Spectrum
   const sy = y0 + fallH;
-  g.fillStyle = "rgb(5,15,107)"; g.fillRect(0, sy, W, specH);
-  g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 0.8; g.setLineDash([1, 3]);
+  g.fillStyle = col.spectrum; g.fillRect(0, sy, W, specH);
+  g.strokeStyle = col.ink; g.globalAlpha = 0.35; g.lineWidth = 0.8; g.setLineDash([1, 3]);
   g.beginPath();
   for (let hz = 500; hz < 3000; hz += 500) { g.moveTo(x(hz), sy); g.lineTo(x(hz), sy + specH); }
   for (let k = 1; k < 4; k++) { const yy = sy + (specH * k) / 4; g.moveTo(0, yy); g.lineTo(W, yy); }
-  g.stroke(); g.setLineDash([]);
+  g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
   if (WF.spec && WF.spec.length) {
-    g.strokeStyle = "#4dff4d"; g.lineWidth = 1.2; g.beginPath();
+    g.strokeStyle = col.trace; g.lineWidth = 1.2; g.beginPath();
     const n = WF.spec.length;
     for (let i = 0; i < n; i++) {
       const db = WF.spec[i] / 5 - 6, f = clamp((db + 6) / 40, 0, 1);
@@ -1236,24 +1241,24 @@ function drawWF(onlyIfStateChanged = false) {
   // Tx and Rx passbands: the one that matters now shaded and bold.
   const lines = (hz, color, active) => {
     if (active) { g.globalAlpha = 0.1; g.fillStyle = color; g.fillRect(x(hz), y0, x(hz + bw) - x(hz), H - y0); g.globalAlpha = 1; }
-    g.strokeStyle = color; g.globalAlpha = active ? 1 : 0.45; g.lineWidth = active ? 2 : 1;
-    g.beginPath(); for (const e of [hz, hz + bw]) { g.moveTo(x(e), y0); g.lineTo(x(e), H); } g.stroke(); g.globalAlpha = 1;
+    g.globalAlpha = active ? 1 : col.outline ? 0.8 : 0.45;
+    g.beginPath(); for (const e of [hz, hz + bw]) { g.moveTo(x(e), y0); g.lineTo(x(e), H); } outlined(color, active ? 2 : 1); g.globalAlpha = 1;
   };
-  lines(rx, "#33e64d", awaiting);
-  lines(tx, "#ff3333", txNow);
+  lines(rx, col.rx, awaiting);
+  lines(tx, col.tx, txNow);
   if (WF.preview != null) {
     const xx = x(WF.preview);
-    g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xx, y0); g.lineTo(xx, H); g.stroke();
-    g.font = "600 12px -apple-system, system-ui, sans-serif"; g.textBaseline = "top"; g.fillStyle = "#fff";
+    g.strokeStyle = col.ink; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xx, y0); g.lineTo(xx, H); g.stroke();
+    g.font = "600 12px -apple-system, system-ui, sans-serif"; g.textBaseline = "top"; g.fillStyle = col.ink;
     const label = `${WF.tap === "rx" ? "Rx" : "Tx"} ${WF.preview} Hz`;
     const lw = g.measureText(label).width;
     g.fillText(label, Math.min(W - lw - 4, xx + 6), y0 + 6);
   } else if (WF.hover != null) {
     // A mouse over the waterfall: where it points, before any click.
     const xx = x(WF.hover);
-    g.strokeStyle = "rgba(255,255,255,.6)"; g.lineWidth = 1; g.setLineDash([4, 3]);
-    g.beginPath(); g.moveTo(xx, y0); g.lineTo(xx, H); g.stroke(); g.setLineDash([]);
-    g.font = "600 12px -apple-system, system-ui, sans-serif"; g.textBaseline = "top"; g.fillStyle = "#fff";
+    g.strokeStyle = col.ink; g.globalAlpha = 0.6; g.lineWidth = 1; g.setLineDash([4, 3]);
+    g.beginPath(); g.moveTo(xx, y0); g.lineTo(xx, H); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    g.font = "600 12px -apple-system, system-ui, sans-serif"; g.textBaseline = "top"; g.fillStyle = col.ink;
     const label = `${WF.hover} Hz`;
     const lw = g.measureText(label).width;
     g.fillText(label, Math.min(W - lw - 4, xx + 6), y0 + 6);

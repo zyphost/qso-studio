@@ -120,6 +120,7 @@
               <span class="panel-title">Waterfall</span>
               <span class="panel-trail">
                 <span class="wf-level" id="wfLevel"></span>
+                <select class="select" id="wfTheme" aria-label="Waterfall colors" title="Waterfall colors"></select>
                 <span class="seg seg-small" id="wfTap"><button data-v="rx">Tap: Rx</button><button data-v="tx">Tx</button></span>
               </span>
             </div>
@@ -862,6 +863,7 @@
 <div id="toast" class="toast" role="status" hidden></div>
 
 <script src="/vendor/leaflet.js?v={{v}}"></script>
+<script src="/themes.js?v={{v}}"></script>
 <script src="/app.js?v={{v}}"></script>
 </body>
 </html>
