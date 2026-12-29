@@ -670,3 +670,50 @@ fn ap_cqs_need_a_call_heard_unaided() {
     pa(&mut e, 104, &[cq]);
     assert_eq!(msg(&e), "K1ABC KD0TST DM79");
 }
+
+// MARK: the same call from several places (W1AW/4NC and W1AW/7UT)
+
+/// Works `call` from its CQ in period `s` and returns everything that happened.
+fn work(e: &mut QSOEngine, s: i64, call: &str) -> Vec<Event> {
+    let mut ev = p(e, s, &[&format!("CQ {call}")]);
+    ev.extend(p(e, s + 1, &[]));
+    ev.extend(p(e, s + 2, &[&format!("KD0TST <{call}> -05")]));
+    ev.extend(p(e, s + 3, &[]));
+    ev.extend(p(e, s + 4, &[&format!("<KD0TST> {call} RR73")]));
+    ev.extend(p(e, s + 5, &[]));
+    ev
+}
+
+#[test]
+fn two_state_stations_within_three_minutes_are_both_logged() {
+    let mut e = engine(OpMode::Hunt);
+    let mut ev = work(&mut e, 100, "W1AW/7UT");
+    ev.extend(work(&mut e, 106, "W1AW/4NC"));
+    let calls: Vec<String> = logs(&ev).into_iter().map(|q| q.call).collect();
+    assert_eq!(calls, ["W1AW/7UT", "W1AW/4NC"]);
+}
+
+#[test]
+fn another_state_station_working_someone_is_not_ours_being_busy() {
+    let mut e = engine(OpMode::Hunt);
+    p(&mut e, 100, &["CQ W1AW/4NC"]);
+    assert!(plan_starts(&e, "<W1AW/4NC> KD0TST"), "{}", msg(&e));
+    p(&mut e, 101, &[]);
+    let ev = p(&mut e, 102, &["K1ABC <W1AW/7UT> -05"]);
+    assert!(!ev.iter().any(|x| matches!(x, Event::GaveUp(_))), "{ev:?}");
+    assert!(plan_starts(&e, "<W1AW/4NC> KD0TST"), "{}", msg(&e));
+}
+
+#[test]
+fn another_state_stations_rr73_does_not_finish_this_contact() {
+    let mut e = engine(OpMode::Hunt);
+    p(&mut e, 100, &["CQ W1AW/4NC"]);
+    p(&mut e, 101, &[]);
+    p(&mut e, 102, &["KD0TST <W1AW/4NC> -05"]);
+    p(&mut e, 103, &[]);
+    let ev = p(&mut e, 104, &["<KD0TST> W1AW/7UT RR73"]);
+    assert!(logs(&ev).is_empty(), "{ev:?}");
+    p(&mut e, 105, &[]);
+    let ev = p(&mut e, 106, &["<KD0TST> W1AW/4NC RR73"]);
+    assert_eq!(logs(&ev).len(), 1);
+}

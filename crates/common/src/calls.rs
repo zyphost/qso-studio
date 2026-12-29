@@ -2,6 +2,9 @@
 
 pub struct Calls;
 
+/// Suffixes that say how, not where: K1ABC/P, K1ABC/QRP…
+const HOW: [&str; 9] = ["P", "M", "MM", "AM", "QRP", "R", "A", "LH", "B"];
+
 impl Calls {
     /// The call sign filter as typed: upper case, letters, digits and "/" only.
     pub fn filter_key(typed: &str) -> String {
@@ -54,6 +57,25 @@ impl Calls {
         Self::base_of_clean(&Self::clean(s))
     }
 
+    /// The call that tells stations apart: the base with its place, W1AW/4NC or VE3/K1ABC, but
+    /// K1ABC for K1ABC/P. The same call can be on the air from several places at once.
+    pub fn station(s: &str) -> String {
+        let c = Self::clean(s);
+        if Self::place(&c).is_empty() {
+            return Self::base_of_clean(&c);
+        }
+        c.split('/').filter(|p| !p.is_empty() && !HOW.contains(p)).collect::<Vec<_>>().join("/")
+    }
+
+    /// What a call says about where it is: "4NC" in W1AW/4NC, "VE3" in VE3/K1ABC, nothing in K1ABC/P.
+    fn place(c: &str) -> Vec<&str> {
+        if !c.contains('/') {
+            return Vec::new();
+        }
+        let base = Self::base_of_clean(c);
+        c.split('/').filter(|p| !p.is_empty() && *p != base && !HOW.contains(p)).collect()
+    }
+
     fn base_of_clean(c: &str) -> String {
         if !c.contains('/') {
             return c.to_string();
@@ -84,7 +106,12 @@ impl Calls {
         if !x.contains('/') && !y.contains('/') {
             return false;
         }
-        Self::base_of_clean(&x) == Self::base_of_clean(&y)
+        if Self::base_of_clean(&x) != Self::base_of_clean(&y) {
+            return false;
+        }
+        // W1AW/7UT and W1AW/4NC are two stations. Plain W1AW may be either.
+        let (a, b) = (Self::place(&x), Self::place(&y));
+        a.is_empty() || b.is_empty() || a == b
     }
 
     pub fn is_callsign(s: &str) -> bool {
@@ -220,6 +247,20 @@ mod tests {
         assert!(!Calls::same("K1ABC", "K1ABD"));
         assert!(!Calls::same("<...>", "<...>"));
         assert!(!Calls::same("<...>", "K1ABC"));
+        // The same call from two places is two stations; without a place it is either of them.
+        assert!(!Calls::same("W1AW/7UT", "<W1AW/4NC>"));
+        assert!(!Calls::same("W1AW/KH6", "W1AW/4NC"));
+        assert!(!Calls::same("W1AW/1", "W1AW/4"));
+        assert!(!Calls::same("VE3/K1ABC", "VP9/K1ABC"));
+        assert!(Calls::same("W1AW/4NC", "<w1aw/4nc>"));
+        assert!(Calls::same("W1AW/4NC", "W1AW"));
+        assert!(Calls::same("VE3/K1ABC/P", "VE3/K1ABC"));
+        assert_eq!(Calls::station("<W1AW/4NC>"), "W1AW/4NC");
+        assert_eq!(Calls::station("VE3/K1ABC/P"), "VE3/K1ABC");
+        assert_eq!(Calls::station("K1ABC/P"), "K1ABC");
+        assert_eq!(Calls::station("K1ABC/QRP"), "K1ABC");
+        assert_eq!(Calls::station("K1ABC"), "K1ABC");
+        assert_ne!(Calls::station("W1AW/7UT"), Calls::station("W1AW/4NC"));
         assert!(Calls::same("<K1ABC>", "K1ABC"));
         assert!(Calls::is_callsign("K1ABC"));
         assert!(!Calls::is_callsign("FN42"));
