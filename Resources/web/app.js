@@ -793,6 +793,12 @@ function qrzLink(call) {
     title: `Open ${base} on QRZ.com`, onclick: (e) => e.stopPropagation(), text: call });
 }
 
+/** The newest events since this station was picked, without those about the one before. */
+function contactEvents(events, call) {
+  const start = call ? events.findIndex((e) => e.text === `Working ${call}` || e.text.startsWith(`Working ${call} (`)) : -1;
+  return start < 0 ? events : events.slice(0, start + 1);
+}
+
 function renderContact(startWhy) {
   const s = S, c = s.contact;
   $("cTitle").textContent = c.title;
@@ -833,8 +839,9 @@ function renderContact(startWhy) {
         h("span", { class: "msg", text: x.message }), h("span", { class: "snr", text: x.sent ? "sent" : dB(x.snr) }))))) {
     ex.scrollTop = ex.scrollHeight;
   }
-  fill($("cFeed"), JSON.stringify(s.events.slice(0, 3)), () => [
-    ...s.events.slice(0, 3).map((e) => h("div", { class: "fline" }, h("span", { class: "t", text: e.t }), h("span", { text: e.text }))),
+  const feed = contactEvents(s.events, who).slice(0, 3);
+  fill($("cFeed"), JSON.stringify([feed, s.events.length > 3]), () => [
+    ...feed.map((e) => h("div", { class: "fline" }, h("span", { class: "t", text: e.t }), h("span", { text: e.text }))),
     s.events.length > 3 ? h("button", { class: "more", onclick: () => setPage("activity") }, "All activity ›") : null,
   ]);
 }
